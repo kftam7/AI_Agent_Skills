@@ -2,7 +2,7 @@
 
 A small, interview-ready **tool-using agent** lab: short defensible prompts, an explicit function-calling loop, and the same code path across **DeepSeek**, **MiniMax**, and optional **Grok (xAI)**.
 
-This repo is the public proof for a hands-on “AI agent skills” path (compare models → prompt lab → one-tool loop → multi-tool agent → demo UI).
+This repo is the public proof for a hands-on “AI agent skills” path (compare models → prompt lab → one-tool loop → multi-tool agent → demo UI → **MCP**).
 
 ---
 
@@ -113,32 +113,26 @@ If you only have DeepSeek today, that still satisfies the architecture goal: **o
 
 ## Exercise map
 
-| Days | Script / UI | Focus |
+| Days / Week | Script / UI | Focus |
 |---|---|---|
-| 1–2 | `compare_models.py` | Same prompt, two providers |
+| 1–2 | `tool_using_agent/compare_models.py` | Same prompt, two providers |
 | 3–4 | `prompting_lab.py` | Short, defensible prompts |
 | 5–7 | `agent_loop.py` | One-tool function-calling loop |
 | 8–10 | `working_agent.py` | 2–3+ tools, errors, conversation logs |
-| 11–14 | `app.py` / `demo_cli.py` | Demo UI + this README |
+| 11–14 | `app.py` / `demo_cli.py` | Demo UI + portfolio README |
+| **Week 3** | [`MCP/`](MCP/README.md) | Custom Python MCP server → Cursor → Inspector → Grok remote MCP |
 
 ---
 
 ## Layout
 
 ```
-tool_using_agent/
-  agent_config.json   # default provider / temperature / max_steps / log_dir
-  providers.py
-  tools.py
-  agent_loop.py       # 1-tool teaching loop
-  working_agent.py    # multi-tool agent + logs
-  app.py              # Streamlit demo
-  demo_cli.py         # interactive CLI
-  prompting_lab.py / prompt_versions.py
-  compare_models.py
-  DESIGN.md
-  lab_output/         # gitignored run artifacts
+tool_using_agent/     # Weeks 1–2 style agent labs
+MCP/                  # Week 3 MCP lab (custom server + Cursor + Inspector + Grok)
+.cursor/mcp.json      # project MCP config for Cursor (skills-lab server)
 ```
+
+See [`MCP/README.md`](MCP/README.md) for the Week 3 checklist.
 
 ---
 

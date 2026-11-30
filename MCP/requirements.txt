@@ -1,0 +1,5 @@
+# Week 3 — MCP lab
+# Official Python SDK (v2) + CLI helpers (mcp dev / mcp run)
+mcp[cli]>=1.28.0
+python-dotenv>=1.0.0
+openai>=1.40.0

@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "skills-lab": {
+      "command": "python3",
+      "args": ["${workspaceFolder}/MCP/server/skills_lab_mcp.py"],
+      "env": {}
+    }
+  }
+}
