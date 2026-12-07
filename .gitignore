@@ -28,6 +28,10 @@ tool_using_agent/lab_output/*
 tool_using_agent/lab_output/conversations/*
 !tool_using_agent/lab_output/conversations/.gitkeep
 
+# RAG lab artifacts
+RAG/lab_output/*
+!RAG/lab_output/.gitkeep
+
 # IDE Settings
 .vscode/
 .idea/

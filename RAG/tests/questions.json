@@ -1,0 +1,50 @@
+[
+  {
+    "id": "q1",
+    "question": "What three problems does RAG solve?",
+    "expect": "Mentions hallucination, outdated knowledge, and private/proprietary data.",
+    "top_k": 3
+  },
+  {
+    "id": "q2",
+    "question": "In a tool-using agent, who executes the tool — the model or our code?",
+    "expect": "Our runtime / code executes tools; the model only proposes calls.",
+    "top_k": 3
+  },
+  {
+    "id": "q3",
+    "question": "Is the Aurora Bottle dishwasher-safe according to our documents?",
+    "expect": "Should say unknown / not listed — must not invent yes.",
+    "top_k": 3
+  },
+  {
+    "id": "q4",
+    "question": "Does DeepSeek provide an embeddings API for this lab?",
+    "expect": "No dedicated embeddings API; lab uses local or optional xAI embeddings.",
+    "top_k": 3
+  },
+  {
+    "id": "q5",
+    "question": "What transport does Cursor typically use for a local MCP server?",
+    "expect": "stdio.",
+    "top_k": 3
+  },
+  {
+    "id": "q6",
+    "question": "What colors are mentioned for Aurora Bottle stock notes?",
+    "expect": "black and blue.",
+    "top_k": 3
+  },
+  {
+    "id": "q7",
+    "question": "How can RAG connect back to MCP or agents?",
+    "expect": "Expose search_docs as a tool the agent/MCP can call.",
+    "top_k": 3
+  },
+  {
+    "id": "q8",
+    "question": "What happens if chunks are too small?",
+    "expect": "Missing context / fragmented retrieval.",
+    "top_k": 3
+  }
+]

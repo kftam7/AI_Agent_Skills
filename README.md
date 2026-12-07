@@ -2,7 +2,7 @@
 
 A small, interview-ready **tool-using agent** lab: short defensible prompts, an explicit function-calling loop, and the same code path across **DeepSeek**, **MiniMax**, and optional **Grok (xAI)**.
 
-This repo is the public proof for a hands-on “AI agent skills” path (compare models → prompt lab → one-tool loop → multi-tool agent → demo UI → **MCP**).
+This repo is the public proof for a hands-on “AI agent skills” path (compare models → prompt lab → one-tool loop → multi-tool agent → demo UI → **MCP** → **RAG**).
 
 ---
 
@@ -121,6 +121,7 @@ If you only have DeepSeek today, that still satisfies the architecture goal: **o
 | 8–10 | `working_agent.py` | 2–3+ tools, errors, conversation logs |
 | 11–14 | `app.py` / `demo_cli.py` | Demo UI + portfolio README |
 | **Week 3** | [`MCP/`](MCP/README.md) | Custom Python MCP server → Cursor → Inspector → Grok remote MCP |
+| **Week 4** | [`RAG/`](RAG/README.md) | Chunk → embed → retrieve → generate; SQL hybrid; `search_docs` tool |
 
 ---
 
@@ -128,11 +129,12 @@ If you only have DeepSeek today, that still satisfies the architecture goal: **o
 
 ```
 tool_using_agent/     # Weeks 1–2 style agent labs
-MCP/                  # Week 3 MCP lab (custom server + Cursor + Inspector + Grok)
+MCP/                  # Week 3 MCP lab
+RAG/                  # Week 4 RAG lab
 .cursor/mcp.json      # project MCP config for Cursor (skills-lab server)
 ```
 
-See [`MCP/README.md`](MCP/README.md) for the Week 3 checklist.
+See [`MCP/README.md`](MCP/README.md) and [`RAG/README.md`](RAG/README.md).
 
 ---
 

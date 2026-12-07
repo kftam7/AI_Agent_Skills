@@ -1,0 +1,4 @@
+openai>=1.40.0
+python-dotenv>=1.0.0
+# Optional: better local embeddings (Day 1+)
+# sentence-transformers>=3.0.0
