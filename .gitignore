@@ -32,6 +32,11 @@ tool_using_agent/lab_output/conversations/*
 RAG/lab_output/*
 !RAG/lab_output/.gitkeep
 
+# Research agent generated notes/traces
+research-agent/outputs/*
+!research-agent/outputs/.gitkeep
+research-agent/.env
+
 # IDE Settings
 .vscode/
 .idea/

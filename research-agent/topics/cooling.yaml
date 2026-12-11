@@ -1,0 +1,21 @@
+topic_id: cooling
+name: AI Data Center Cooling
+description: Research liquid cooling, immersion, and thermal management for AI data centers
+entities:
+  - Vertiv
+  - Schneider Electric
+  - nVent
+  - CoolIT
+data_sources:
+  - web_search
+focus_areas:
+  - liquid cooling adoption
+  - power density limits
+  - facility retrofit constraints
+  - vendor roadmaps
+tools:
+  - web_search
+output_template: research_note_v1
+system_prompt_additions: |
+  Focus on cooling technologies for high-density AI racks, water use, and deployment timelines.
+  Distinguish marketing claims from deployed capacity.

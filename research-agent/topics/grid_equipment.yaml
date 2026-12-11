@@ -1,0 +1,21 @@
+topic_id: grid_equipment
+name: Grid Equipment for AI Load
+description: Research transformers, switchgear, and interconnection bottlenecks driven by AI power demand
+entities:
+  - Eaton
+  - ABB
+  - Siemens Energy
+  - GE Vernova
+data_sources:
+  - web_search
+focus_areas:
+  - transformer lead times
+  - interconnection queues
+  - substation capacity
+  - utility capex
+tools:
+  - web_search
+output_template: research_note_v1
+system_prompt_additions: |
+  Focus on physical grid equipment constraints and utility timelines.
+  Prefer utility filings, OEM backlog commentary, and regulator reports.

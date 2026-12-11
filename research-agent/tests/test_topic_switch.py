@@ -1,0 +1,48 @@
+"""Verify topic switching changes config/tools without core hardcoding."""
+
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from core.topic_loader import load_topic
+from tools.registry import get_tools_for_topic, list_registered_tools
+
+
+class TopicSwitchTests(unittest.TestCase):
+    def test_load_uranium_by_topic_id(self) -> None:
+        topic = load_topic("uranium_ai_power")
+        self.assertEqual(topic.topic_id, "uranium_ai_power")
+        self.assertIn("web_search", topic.tools)
+        self.assertTrue(topic.system_prompt_additions)
+
+    def test_load_by_filename_stem(self) -> None:
+        topic = load_topic("cooling")
+        self.assertEqual(topic.topic_id, "cooling")
+        self.assertEqual(topic.name, "AI Data Center Cooling")
+
+    def test_topics_differ(self) -> None:
+        a = load_topic("uranium_ai_power")
+        b = load_topic("grid_equipment")
+        self.assertNotEqual(a.name, b.name)
+        self.assertNotEqual(a.focus_areas, b.focus_areas)
+        self.assertNotEqual(a.entities, b.entities)
+
+    def test_tools_come_from_topic_yaml(self) -> None:
+        topic = load_topic("uranium_ai_power")
+        tools = get_tools_for_topic(topic)
+        self.assertEqual([t.name for t in tools], topic.tools)
+        self.assertIn("web_search", list_registered_tools())
+
+    def test_missing_topic_raises(self) -> None:
+        with self.assertRaises(FileNotFoundError):
+            load_topic("does_not_exist_topic")
+
+
+if __name__ == "__main__":
+    unittest.main()

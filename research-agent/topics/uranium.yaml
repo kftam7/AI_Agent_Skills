@@ -1,0 +1,21 @@
+topic_id: uranium_ai_power
+name: Uranium for AI Power
+description: Research uranium supply, nuclear restarts, and SMR demand driven by AI data centers
+entities:
+  - Cameco
+  - Kazatomprom
+  - NuScale
+  - Oklo
+data_sources:
+  - web_search
+focus_areas:
+  - supply constraints
+  - utility offtake agreements
+  - SMR timelines
+  - production capacity
+tools:
+  - web_search
+output_template: research_note_v1
+system_prompt_additions: |
+  Focus on hard constraints: uranium production, conversion, enrichment, and firm power contracts.
+  Prioritize primary sources and company announcements.
