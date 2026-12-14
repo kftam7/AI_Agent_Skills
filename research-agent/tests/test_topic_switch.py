@@ -81,7 +81,7 @@ class TopicSwitchTests(unittest.TestCase):
             _looks_like_raw_tool_payload("## Summary\nSupply remains constrained.")
         )
 
-    def test_web_search_returns_wikipedia_hits(self) -> None:
+    def test_web_search_returns_hits(self) -> None:
         import json
 
         raw = WebSearchTool().run(query="Cameco uranium", max_results=2)
@@ -89,6 +89,8 @@ class TopicSwitchTests(unittest.TestCase):
         self.assertTrue(payload.get("ok"))
         self.assertGreaterEqual(len(payload.get("results") or []), 1)
         self.assertIn("url", payload["results"][0])
+        # Prefer free ddgs when available; Wikipedia remains a valid fallback.
+        self.assertIn(payload.get("source"), {"ddgs", "wikipedia-search", "duckduckgo", "tavily", "brave"})
 
     def test_optional_search_backends_skip_without_keys(self) -> None:
         import os

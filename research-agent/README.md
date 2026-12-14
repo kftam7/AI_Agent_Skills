@@ -19,9 +19,8 @@ cp .env.example .env
 Notes:
 - `GROK_API_KEY` may fall back to `XAI_API_KEY`.
 - For MiniMax China keys use `MINIMAX_REGION=cn` (host `api.minimaxi.com`).
-- Optional search: set `TAVILY_API_KEY` or `BRAVE_API_KEY` for live web results.
-  Without them, `web_search` falls back to DuckDuckGo Instant Answer → Wikipedia
-  (fine for demos; weak for current filings/news).
+- **Free search by default:** `web_search` uses the `ddgs` package (DuckDuckGo, no API key).
+  Optional upgrades: `TAVILY_API_KEY` or `BRAVE_API_KEY`. Last resort: Wikipedia.
 
 ## Usage
 

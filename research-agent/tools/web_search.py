@@ -7,7 +7,7 @@ import os
 import re
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urljoin
 from urllib.request import Request, urlopen
 
 import requests
@@ -37,15 +37,26 @@ def _env_key(name: str) -> str:
     return value
 
 
+def _normalize_url(url: str) -> str:
+    url = (url or "").strip()
+    if not url:
+        return ""
+    if url.startswith("http://") or url.startswith("https://"):
+        return url
+    if url.startswith("/"):
+        return urljoin("https://duckduckgo.com", url)
+    return url
+
+
 class WebSearchTool(BaseTool):
     """
     Best-effort public web/data lookup with source URLs.
 
-    Optional paid backends (first match wins):
-      - TAVILY_API_KEY  → Tavily Search
-      - BRAVE_API_KEY   → Brave Search
-
-    Falls back to DuckDuckGo Instant Answer, then Wikipedia.
+    Order:
+      1. Optional TAVILY_API_KEY / BRAVE_API_KEY (paid/free-tier APIs)
+      2. Free DuckDuckGo via ``ddgs`` (no API key)
+      3. DuckDuckGo Instant Answer API
+      4. Wikipedia search + extracts
     """
 
     name = "web_search"
@@ -82,10 +93,10 @@ class WebSearchTool(BaseTool):
 
         errors: list[str] = []
 
-        # 0) Optional API backends (recent web / news / filings when keyed)
         for name, fn in (
             ("tavily", self._tavily),
             ("brave", self._brave),
+            ("ddgs", self._ddgs_text),
         ):
             try:
                 payload = fn(query, max_results)
@@ -93,21 +104,21 @@ class WebSearchTool(BaseTool):
                 errors.append(f"{name}: {exc}")
                 continue
             if payload is None:
-                continue  # key not configured
+                continue  # optional backend not configured / unavailable
             if payload.get("results"):
+                if errors:
+                    payload["note"] = f"prior: {'; '.join(errors)}"
                 return json.dumps(payload)
             errors.append(f"{name}: no hits")
 
-        # 1) DuckDuckGo Instant Answer (often empty for long queries)
         try:
             payload = self._duckduckgo(query, max_results)
             if payload.get("results"):
                 return json.dumps(payload)
-            errors.append("duckduckgo: no hits")
+            errors.append("duckduckgo-instant: no hits")
         except Exception as exc:  # noqa: BLE001
-            errors.append(f"duckduckgo: {exc}")
+            errors.append(f"duckduckgo-instant: {exc}")
 
-        # 2) Wikipedia search + extracts (reliable, no API key)
         for candidate in self._query_variants(query):
             try:
                 payload = self._wikipedia_search(candidate, max_results)
@@ -197,6 +208,38 @@ class WebSearchTool(BaseTool):
             "query": query,
             "results": results[:max_results],
             "source": "brave",
+        }
+
+    def _ddgs_text(self, query: str, max_results: int) -> dict[str, Any] | None:
+        """Free DuckDuckGo text search via the ``ddgs`` package (no API key)."""
+        try:
+            from ddgs import DDGS
+        except ImportError:
+            try:
+                from duckduckgo_search import DDGS  # type: ignore
+            except ImportError:
+                return None
+
+        rows: list[dict[str, Any]] = []
+        with DDGS() as client:
+            rows = list(client.text(query, max_results=max_results))
+
+        results: list[dict[str, str]] = []
+        for item in rows:
+            if not isinstance(item, dict):
+                continue
+            url = _normalize_url(str(item.get("href") or item.get("url") or ""))
+            title = (item.get("title") or "").strip() or query
+            snippet = (item.get("body") or item.get("snippet") or "").strip()[:600]
+            if not url and not snippet:
+                continue
+            results.append({"title": title, "snippet": snippet, "url": url})
+
+        return {
+            "ok": True,
+            "query": query,
+            "results": results[:max_results],
+            "source": "ddgs",
         }
 
     @staticmethod
