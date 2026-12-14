@@ -30,13 +30,28 @@ def _summary_of(note: str) -> str:
     return text or (note or "")[:500]
 
 
+def _normalize_claim_key(text: str) -> str:
+    """
+    Soft key for agreement: strip URLs/punctuation and keep a short stem.
+
+    Exact full-text match was too brittle across providers that paraphrase.
+    """
+    text = re.sub(r"https?://\S+", " ", text or "")
+    text = re.sub(r"\[[^\]]*\]", " ", text)
+    text = re.sub(r"[^a-zA-Z0-9\s]", " ", text)
+    text = re.sub(r"\s+", " ", text).strip().lower()
+    # Keep first ~12 content words so paraphrases can still collide
+    words = [w for w in text.split() if len(w) > 2][:12]
+    return " ".join(words)
+
+
 def _supported_claims(claims: list[dict[str, Any]]) -> set[str]:
     out: set[str] = set()
     for c in claims:
         if c.get("status") == "supported":
-            text = re.sub(r"\s+", " ", str(c.get("text") or "")).strip().lower()
-            if text:
-                out.add(text)
+            key = _normalize_claim_key(str(c.get("text") or ""))
+            if key:
+                out.add(key)
     return out
 
 

@@ -55,6 +55,14 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(claim.status, "supported")
         self.assertTrue(claim.related_urls)
 
+    def test_cited_url_marks_supported(self) -> None:
+        claim = score_claim(
+            "Cameco cut guidance (https://www.cameco.com/invest/q4).",
+            [],
+        )
+        self.assertEqual(claim.status, "supported")
+        self.assertIn("cameco.com", claim.related_urls[0])
+
     def test_unverified_numbers_without_overlap(self) -> None:
         sources = harvest_sources_from_tool_payload(
             json.dumps(
@@ -76,9 +84,16 @@ class EvidenceTests(unittest.TestCase):
         )
         self.assertEqual(claim.status, "unverified")
 
-    def test_extract_bullets(self) -> None:
-        md = "- First finding\n- Second finding\n\nParagraph"
-        self.assertEqual(extract_claim_candidates(md), ["First finding", "Second finding"])
+    def test_extract_bullets_skips_section_labels(self) -> None:
+        md = (
+            "- **Mine supply is being deliberately constrained.**\n"
+            "- Cameco cut 2025 McArthur River guidance to 14-15 million pounds "
+            "(https://investingnews.com/x)\n"
+            "- Second quantitative finding with 25 ktU output\n"
+        )
+        claims = extract_claim_candidates(md)
+        self.assertTrue(all("deliberately constrained" not in c.lower() for c in claims))
+        self.assertGreaterEqual(len(claims), 1)
 
     def test_memory_roundtrip(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

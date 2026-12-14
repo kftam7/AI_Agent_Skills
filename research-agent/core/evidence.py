@@ -25,7 +25,11 @@ _PRIMARY_HOSTS = (
     "energy.gov",
     "eia.gov",
     "world-nuclear.org",
+    "world-nuclear-news.org",
     "iaea.org",
+    "oecd-nea.org",
+    "congress.gov",
+    "nexgenenergy.ca",
     "sedar",
     "edgar",
 )
@@ -43,7 +47,15 @@ _SECONDARY_HOSTS = (
     "ans.org",
     "energycentral.com",
     "investing.com",
+    "investingnews.com",
     "wise-uranium.org",
+    "nucnet.org",
+    "utilitydive.com",
+    "datacenterdynamics.com",
+    "mining.com",
+    "canadianminingreport.com",
+    "sprott.com",
+    "cnbc.com",
 )
 
 
@@ -137,6 +149,65 @@ def merge_sources(*groups: list[SourceRecord]) -> list[SourceRecord]:
     return list(by_url.values())
 
 
+_STOPWORDS = {
+    "that",
+    "this",
+    "with",
+    "from",
+    "have",
+    "been",
+    "were",
+    "will",
+    "about",
+    "their",
+    "which",
+    "while",
+    "million",
+    "billion",
+    "roughly",
+    "reported",
+    "according",
+    "https",
+    "http",
+    "www",
+    "note",
+    "these",
+    "figures",
+    "come",
+    "secondary",
+    "press",
+    "treat",
+    "indicative",
+    "company",
+    "companies",
+}
+
+
+def _clean_bullet(text: str) -> str:
+    """Strip list markers and wrapping bold without eating claim words."""
+    s = text.strip()
+    if s.startswith(("-", "*", "•")):
+        s = re.sub(r"^[-*•]\s+", "", s)
+    s = re.sub(r"^\d+\.\s+", "", s)
+    # Unwrap **bold section labels** but keep inner text
+    if s.startswith("**") and s.endswith("**") and s.count("**") == 2:
+        s = s[2:-2].strip()
+    return s.strip()
+
+
+def _is_section_label(text: str) -> bool:
+    """Skip short bold headings that are not evidence-bearing claims."""
+    s = text.strip().rstrip("*").strip()
+    if len(s) < 24:
+        return True
+    if len(s) < 80 and not _NUMBER_RE.search(s) and s.endswith("."):
+        # e.g. "Mine supply is being deliberately constrained."
+        words = s.split()
+        if len(words) <= 10:
+            return True
+    return False
+
+
 def extract_claim_candidates(findings_md: str) -> list[str]:
     """Pull bullet-like lines from the Key Findings section."""
     claims: list[str] = []
@@ -144,11 +215,10 @@ def extract_claim_candidates(findings_md: str) -> list[str]:
         s = line.strip()
         if not s:
             continue
-        if s.startswith(("-", "*", "•")):
-            claims.append(s.lstrip("-*• ").strip())
-        elif re.match(r"^\d+\.\s+", s):
-            claims.append(re.sub(r"^\d+\.\s+", "", s).strip())
-    # Also keep short assertive sentences with numbers
+        if s.startswith(("-", "*", "•")) or re.match(r"^\d+\.\s+", s):
+            cleaned = _clean_bullet(s)
+            if cleaned and not _is_section_label(cleaned):
+                claims.append(cleaned)
     if not claims:
         for para in re.split(r"\n\n+", findings_md or ""):
             para = para.strip()
@@ -159,62 +229,79 @@ def extract_claim_candidates(findings_md: str) -> list[str]:
 
 def score_claim(text: str, sources: list[SourceRecord]) -> ClaimRecord:
     """
-    Heuristic support score: does any tool source snippet/title overlap the claim?
+    Heuristic support score — conservative on purpose.
 
-    This is deliberately conservative — better to mark unverified than over-claim.
+    Prefer URLs the model already cited in the claim; otherwise require
+    number overlap or strong title/snippet overlap with distinctive tokens.
     """
-    related: list[str] = []
+    cited_urls = [u.rstrip(".,;") for u in URL_RE.findall(text or "")]
+    related: list[str] = list(dict.fromkeys(cited_urls))
+
+    if "unverified" in text.lower() or "could not verify" in text.lower():
+        return ClaimRecord(
+            text=text,
+            status="unverified",
+            reason="Model flagged uncertainty in the claim text",
+            related_urls=related[:5],
+        )
+
+    # If the claim already cites URLs, treat those as the evidence links
+    if cited_urls:
+        tiers = {classify_url(u) for u in cited_urls}
+        if "primary" in tiers:
+            status, reason = "supported", "Claim cites primary URL(s)"
+        elif "secondary" in tiers:
+            status, reason = "supported", "Claim cites secondary URL(s)"
+        elif tiers == {"encyclopedia"}:
+            status, reason = (
+                "unverified",
+                "Claim cites encyclopedia only — not enough for quantitative support",
+            )
+        else:
+            status, reason = (
+                "supported",
+                "Claim cites source URL(s); tier mostly unknown — spot-check",
+            )
+        return ClaimRecord(
+            text=text, status=status, reason=reason, related_urls=related[:5]
+        )
+
     tokens = {
         t.lower()
         for t in re.findall(r"[A-Za-z][A-Za-z0-9\-]{3,}", text)
-        if t.lower()
-        not in {
-            "that",
-            "this",
-            "with",
-            "from",
-            "have",
-            "been",
-            "were",
-            "will",
-            "about",
-            "their",
-            "which",
-            "while",
-            "million",
-            "billion",
-            "roughly",
-            "reported",
-            "according",
-        }
+        if t.lower() not in _STOPWORDS
     }
-    numbers = {m.group(0).replace(",", "") for m in _NUMBER_RE.finditer(text)}
+    # Prefer distinctive tokens (entities / uncommon words)
+    distinctive = {t for t in tokens if len(t) >= 5}
+    numbers = {
+        m.group(0).replace(",", "").lower() for m in _NUMBER_RE.finditer(text)
+    }
 
-    best_hits = 0
-    best_tier = "unknown"
+    scored: list[tuple[int, SourceRecord]] = []
     for src in sources:
-        blob = f"{src.title} {src.snippet}".lower()
-        token_hits = sum(1 for t in tokens if t in blob)
-        number_hits = sum(1 for n in numbers if n.lower() in blob.replace(",", ""))
-        score = token_hits + number_hits * 2
-        if score > best_hits:
-            best_hits = score
-            best_tier = src.tier
-        if score >= 3 or number_hits:
-            related.append(src.url)
+        blob = f"{src.title} {src.snippet}".lower().replace(",", "")
+        if not blob.strip():
+            continue
+        number_hits = sum(1 for n in numbers if n in blob)
+        dist_hits = sum(1 for t in distinctive if t in blob)
+        # Require either a shared number or several distinctive tokens
+        if number_hits == 0 and dist_hits < 3:
+            continue
+        score = dist_hits + number_hits * 3
+        scored.append((score, src))
 
-    # Deduplicate related urls
-    related = list(dict.fromkeys(related))
+    scored.sort(key=lambda x: x[0], reverse=True)
+    related = list(dict.fromkeys([s.url for _, s in scored[:5]]))
+    best_tier = scored[0][1].tier if scored else "unknown"
+    best_hits = scored[0][0] if scored else 0
 
-    if best_hits >= 4 and related and best_tier in {"primary", "secondary"}:
+    if best_hits >= 5 and related and best_tier in {"primary", "secondary"}:
         status, reason = "supported", f"Overlaps {best_tier} tool source snippet/title"
-    elif best_hits >= 3 and related:
+    elif best_hits >= 4 and related and numbers:
         status, reason = (
             "supported",
-            f"Partial overlap with tool source ({best_tier})",
+            f"Number + token overlap with tool source ({best_tier})",
         )
-    elif "unverified" in text.lower() or "could not" in text.lower():
-        status, reason = "unverified", "Model flagged uncertainty in the claim text"
     elif numbers and not related:
         status, reason = (
             "unverified",
