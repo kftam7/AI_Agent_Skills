@@ -11,8 +11,10 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from core.llm_client import PROVIDERS, minimax_base_url
+from core.orchestrator import _looks_like_raw_tool_payload
 from core.topic_loader import load_topic
 from tools.registry import get_tools_for_topic, list_registered_tools
+from tools.web_search import WebSearchTool
 
 
 class TopicSwitchTests(unittest.TestCase):
@@ -68,6 +70,25 @@ class TopicSwitchTests(unittest.TestCase):
                 os.environ.pop("MINIMAX_BASE_URL", None)
             else:
                 os.environ["MINIMAX_BASE_URL"] = old_base
+
+    def test_detects_raw_tool_json(self) -> None:
+        self.assertTrue(
+            _looks_like_raw_tool_payload(
+                '{"ok": true, "query": "x", "results": [], "source": "duckduckgo"}'
+            )
+        )
+        self.assertFalse(
+            _looks_like_raw_tool_payload("## Summary\nSupply remains constrained.")
+        )
+
+    def test_web_search_returns_wikipedia_hits(self) -> None:
+        import json
+
+        raw = WebSearchTool().run(query="Cameco uranium", max_results=2)
+        payload = json.loads(raw)
+        self.assertTrue(payload.get("ok"))
+        self.assertGreaterEqual(len(payload.get("results") or []), 1)
+        self.assertIn("url", payload["results"][0])
 
 
 if __name__ == "__main__":

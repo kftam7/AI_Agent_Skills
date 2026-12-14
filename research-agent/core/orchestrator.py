@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +19,14 @@ ROOT = Path(__file__).resolve().parent.parent
 PROMPTS = ROOT / "prompts" / "system_prompt.md"
 OUTPUTS = ROOT / "outputs"
 MAX_TOOL_ITERATIONS = 5
+
+_SYNTHESIS_NUDGE = (
+    "Write the final research note now in Markdown with headings "
+    "## Summary, ## Key Findings, ## Risks & Constraints, and ## Sources. "
+    "Synthesize the tool results above into prose. "
+    "Do not paste raw tool JSON. If tools returned no useful hits, say so clearly "
+    "and note what remains unverified."
+)
 
 
 def _message_to_dict(message: Any) -> dict[str, Any]:
@@ -38,6 +48,22 @@ def _message_to_dict(message: Any) -> dict[str, Any]:
             for tc in tool_calls
         ]
     return data
+
+
+def _looks_like_raw_tool_payload(text: str) -> bool:
+    """Detect when the model echoed tool JSON instead of writing a note."""
+    s = (text or "").strip()
+    if not s:
+        return True
+    if s.startswith("{") and ("\"ok\"" in s or "'ok'" in s) and "results" in s:
+        return True
+    if re.search(r'"ok"\s*:\s*(true|false)', s) and "results" in s:
+        return True
+    try:
+        parsed = json.loads(s)
+    except json.JSONDecodeError:
+        return False
+    return isinstance(parsed, dict) and ("ok" in parsed or "results" in parsed)
 
 
 class ResearchAgent:
@@ -71,6 +97,21 @@ class ResearchAgent:
             + (f"\nTopic-specific guidance:\n{additions}\n" if additions else "")
         )
 
+    def _force_synthesis(self, messages: list[dict[str, Any]]) -> str:
+        """One tool-free turn that asks for a proper Markdown note."""
+        messages.append({"role": "user", "content": _SYNTHESIS_NUDGE})
+        response = self.llm.chat(messages, tools=None)
+        choice = response.choices[0]
+        message = choice.message
+        messages.append(_message_to_dict(message))
+        text = (message.content or "").strip()
+        self.tracer.log(
+            "synthesis_pass",
+            finish_reason=choice.finish_reason,
+            content_preview=text[:2000],
+        )
+        return text
+
     def research(self, query: str) -> str:
         """
         Run the research loop and return a Markdown research note.
@@ -88,6 +129,7 @@ class ResearchAgent:
         ]
         tool_schemas = self.runner.schemas() or None
         final_text = ""
+        saw_tool_result = False
 
         for iteration in range(1, MAX_TOOL_ITERATIONS + 1):
             response = self.llm.chat(messages, tools=tool_schemas)
@@ -119,6 +161,7 @@ class ResearchAgent:
                 name = tc.function.name
                 args = tc.function.arguments or "{}"
                 result = self.runner.run(name, args)
+                saw_tool_result = True
                 self.tracer.log(
                     "tool_result",
                     iteration=iteration,
@@ -143,6 +186,9 @@ class ResearchAgent:
                 final_text = final_text.strip()
             else:
                 final_text = str(final_text)
+
+        if saw_tool_result and _looks_like_raw_tool_payload(final_text):
+            final_text = self._force_synthesis(messages)
 
         markdown = format_research_note(self.topic, query, final_text or "(empty)")
         note_path = save_research_note(markdown, OUTPUTS, self.topic.topic_id)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -11,7 +12,7 @@ import requests
 
 from .base import BaseTool
 
-UA = "research-agent/1.0 (educational)"
+UA = "research-agent/1.0 (educational; +https://github.com/)"
 
 
 class WebSearchTool(BaseTool):
@@ -20,7 +21,8 @@ class WebSearchTool(BaseTool):
     name = "web_search"
     description = (
         "Search the public web for recent or factual information. "
-        "Returns a short summary list with source titles and URLs."
+        "Returns a short summary list with source titles and URLs. "
+        "Prefer short, entity-focused queries (company or topic names)."
     )
     parameters = {
         "type": "object",
@@ -48,29 +50,62 @@ class WebSearchTool(BaseTool):
             max_results = 5
         max_results = max(1, min(max_results, 8))
 
-        # Prefer DuckDuckGo Instant Answer; fall back to Wikipedia OpenSearch.
+        errors: list[str] = []
+
+        # 1) DuckDuckGo Instant Answer (often empty for long queries)
         try:
             payload = self._duckduckgo(query, max_results)
             if payload.get("results"):
                 return json.dumps(payload)
+            errors.append("duckduckgo: no hits")
         except Exception as exc:  # noqa: BLE001
-            ddg_error = str(exc)
-        else:
-            ddg_error = "no DuckDuckGo hits"
+            errors.append(f"duckduckgo: {exc}")
 
-        try:
-            payload = self._wikipedia(query, max_results)
-            payload["note"] = f"fallback after DuckDuckGo: {ddg_error}"
-            return json.dumps(payload)
-        except Exception as exc:  # noqa: BLE001
-            return json.dumps(
-                {
-                    "ok": False,
-                    "query": query,
-                    "error": f"web_search failed: {exc}",
-                    "prior_error": ddg_error,
-                }
-            )
+        # 2) Wikipedia search + extracts (reliable, no API key)
+        for candidate in self._query_variants(query):
+            try:
+                payload = self._wikipedia_search(candidate, max_results)
+                if payload.get("results"):
+                    payload["note"] = (
+                        f"wikipedia after: {'; '.join(errors)}; "
+                        f"query_used={candidate!r}"
+                    )
+                    return json.dumps(payload)
+            except Exception as exc:  # noqa: BLE001
+                errors.append(f"wikipedia({candidate!r}): {exc}")
+
+        return json.dumps(
+            {
+                "ok": False,
+                "query": query,
+                "results": [],
+                "error": "web_search found no results",
+                "prior_errors": errors,
+            }
+        )
+
+    @staticmethod
+    def _query_variants(query: str) -> list[str]:
+        """Prefer shorter queries; Instant Answer / OpenSearch fail on long strings."""
+        variants: list[str] = []
+        q = re.sub(r"\s+", " ", query).strip()
+        if q:
+            variants.append(q)
+        # First 4–6 content words often work better on Wikipedia
+        words = [w for w in re.split(r"\W+", q) if w]
+        if len(words) > 4:
+            variants.append(" ".join(words[:4]))
+        if len(words) > 2:
+            variants.append(" ".join(words[:2]))
+        # Deduplicate while preserving order
+        seen: set[str] = set()
+        out: list[str] = []
+        for item in variants:
+            key = item.lower()
+            if key not in seen:
+                seen.add(key)
+                out.append(item)
+        return out
 
     def _duckduckgo(self, query: str, max_results: int) -> dict[str, Any]:
         url = "https://api.duckduckgo.com/?" + urlencode(
@@ -98,29 +133,81 @@ class WebSearchTool(BaseTool):
             link = (item.get("FirstURL") or "").strip()
             if text:
                 results.append({"title": text[:100], "snippet": text, "url": link})
-        return {"ok": True, "query": query, "results": results[:max_results], "source": "duckduckgo"}
+        return {
+            "ok": True,
+            "query": query,
+            "results": results[:max_results],
+            "source": "duckduckgo",
+        }
 
-    def _wikipedia(self, query: str, max_results: int) -> dict[str, Any]:
-        url = "https://en.wikipedia.org/w/api.php?" + urlencode(
+    def _wikipedia_search(self, query: str, max_results: int) -> dict[str, Any]:
+        """Use MediaWiki list=search + extracts (more reliable than opensearch)."""
+        search_url = "https://en.wikipedia.org/w/api.php?" + urlencode(
             {
-                "action": "opensearch",
-                "search": query,
-                "limit": max_results,
-                "namespace": 0,
+                "action": "query",
+                "list": "search",
+                "srsearch": query,
+                "srlimit": max_results,
+                "srprop": "snippet",
                 "format": "json",
             }
         )
-        req = Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
-        with urlopen(req, timeout=20) as resp:  # noqa: S310 — public API
-            data = json.loads(resp.read().decode("utf-8"))
-        titles, descs, urls = data[1], data[2], data[3]
-        results = [
-            {"title": t, "snippet": d or t, "url": u}
-            for t, d, u in zip(titles, descs, urls)
-        ]
+        search = self._get_json(search_url)
+        hits = (search.get("query") or {}).get("search") or []
+        if not hits:
+            return {
+                "ok": True,
+                "query": query,
+                "results": [],
+                "source": "wikipedia-search",
+            }
+
+        titles = [h["title"] for h in hits[:max_results]]
+        extract_url = "https://en.wikipedia.org/w/api.php?" + urlencode(
+            {
+                "action": "query",
+                "prop": "extracts|info",
+                "exintro": 1,
+                "explaintext": 1,
+                "exlimit": max_results,
+                "inprop": "url",
+                "titles": "|".join(titles),
+                "format": "json",
+            }
+        )
+        extracts = self._get_json(extract_url)
+        pages = (extracts.get("query") or {}).get("pages") or {}
+        by_title = {
+            p.get("title"): p for p in pages.values() if isinstance(p, dict)
+        }
+
+        results: list[dict[str, str]] = []
+        for hit in hits[:max_results]:
+            title = hit["title"]
+            page = by_title.get(title) or {}
+            snippet = (page.get("extract") or "").strip()
+            if not snippet:
+                # Strip HTML leftovers from search snippet
+                snippet = re.sub(r"<[^>]+>", "", hit.get("snippet") or "").strip()
+            url = page.get("fullurl") or (
+                "https://en.wikipedia.org/wiki/" + title.replace(" ", "_")
+            )
+            results.append(
+                {
+                    "title": title,
+                    "snippet": snippet[:600] or title,
+                    "url": url,
+                }
+            )
         return {
             "ok": True,
             "query": query,
             "results": results,
-            "source": "wikipedia-opensearch",
+            "source": "wikipedia-search",
         }
+
+    @staticmethod
+    def _get_json(url: str) -> dict[str, Any]:
+        req = Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
+        with urlopen(req, timeout=20) as resp:  # noqa: S310 — public API
+            return json.loads(resp.read().decode("utf-8"))
