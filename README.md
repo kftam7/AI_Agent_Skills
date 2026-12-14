@@ -122,7 +122,7 @@ If you only have DeepSeek today, that still satisfies the architecture goal: **o
 | 11–14 | `app.py` / `demo_cli.py` | Demo UI + portfolio README |
 | **Week 3** | [`MCP/`](MCP/README.md) | Custom Python MCP server → Cursor → Inspector → Grok remote MCP |
 | **Week 4** | [`RAG/`](RAG/README.md) | Chunk → embed → retrieve → generate; SQL hybrid; `search_docs` tool |
-| **Project** | [`research-agent/`](research-agent/README.md) | Modular research agent (topic YAML + Grok/DeepSeek tool loop) |
+| **Project** | [`research-agent/`](research-agent/README.md) | Modular research agent — evidence packs, claim ledger, provider compare ([why not just ChatGPT](research-agent/WHY_THIS_AGENT.md)) |
 
 ---
 

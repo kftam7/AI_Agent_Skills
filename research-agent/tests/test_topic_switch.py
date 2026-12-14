@@ -11,7 +11,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from core.llm_client import PROVIDERS, minimax_base_url
-from core.orchestrator import _looks_like_raw_tool_payload
+from core.orchestrator import _looks_like_raw_tool_payload  # noqa: PLC2701
 from core.topic_loader import load_topic
 from tools.registry import get_tools_for_topic, list_registered_tools
 from tools.web_search import WebSearchTool

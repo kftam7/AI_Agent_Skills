@@ -22,7 +22,7 @@ def _extract_urls(text: str) -> list[str]:
     return urls
 
 
-def _split_sections(body: str) -> dict[str, str]:
+def split_sections(body: str) -> dict[str, str]:
     """Best-effort parse of model markdown into summary / findings / risks."""
     sections = {"summary": "", "findings": "", "risks": ""}
     current = "summary"
@@ -61,7 +61,7 @@ def format_research_note(
     the required template sections.
     """
     date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    sections = _split_sections(final_text)
+    sections = split_sections(final_text)
     summary = sections["summary"] or final_text.strip()
     findings = sections["findings"]
     risks = sections["risks"]

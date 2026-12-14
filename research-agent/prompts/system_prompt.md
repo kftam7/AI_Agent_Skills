@@ -16,3 +16,4 @@ Rules:
   ## Key Findings
   ## Risks & Constraints
   ## Sources
+- Prefer citing tool URLs next to quantitative claims so the evidence board can mark them supported.
