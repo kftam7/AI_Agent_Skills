@@ -3,20 +3,50 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 import requests
+from dotenv import load_dotenv
 
 from .base import BaseTool
+
+_ROOT = Path(__file__).resolve().parent.parent
+load_dotenv(_ROOT.parent / ".env")
+load_dotenv(_ROOT / ".env")
+load_dotenv()
 
 UA = "research-agent/1.0 (educational; +https://github.com/)"
 
 
+def _clean(value: str) -> str:
+    value = value.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+        value = value[1:-1].strip()
+    return value
+
+
+def _env_key(name: str) -> str:
+    value = _clean(os.getenv(name, ""))
+    if not value or value.startswith("your_"):
+        return ""
+    return value
+
+
 class WebSearchTool(BaseTool):
-    """Best-effort public web/data lookup with source URLs."""
+    """
+    Best-effort public web/data lookup with source URLs.
+
+    Optional paid backends (first match wins):
+      - TAVILY_API_KEY  → Tavily Search
+      - BRAVE_API_KEY   → Brave Search
+
+    Falls back to DuckDuckGo Instant Answer, then Wikipedia.
+    """
 
     name = "web_search"
     description = (
@@ -52,6 +82,22 @@ class WebSearchTool(BaseTool):
 
         errors: list[str] = []
 
+        # 0) Optional API backends (recent web / news / filings when keyed)
+        for name, fn in (
+            ("tavily", self._tavily),
+            ("brave", self._brave),
+        ):
+            try:
+                payload = fn(query, max_results)
+            except Exception as exc:  # noqa: BLE001
+                errors.append(f"{name}: {exc}")
+                continue
+            if payload is None:
+                continue  # key not configured
+            if payload.get("results"):
+                return json.dumps(payload)
+            errors.append(f"{name}: no hits")
+
         # 1) DuckDuckGo Instant Answer (often empty for long queries)
         try:
             payload = self._duckduckgo(query, max_results)
@@ -84,6 +130,75 @@ class WebSearchTool(BaseTool):
             }
         )
 
+    def _tavily(self, query: str, max_results: int) -> dict[str, Any] | None:
+        api_key = _env_key("TAVILY_API_KEY")
+        if not api_key:
+            return None
+        resp = requests.post(
+            "https://api.tavily.com/search",
+            json={
+                "api_key": api_key,
+                "query": query,
+                "max_results": max_results,
+                "include_answer": False,
+                "search_depth": "basic",
+            },
+            headers={"User-Agent": UA},
+            timeout=30,
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        results = [
+            {
+                "title": (item.get("title") or "").strip() or query,
+                "snippet": (item.get("content") or item.get("snippet") or "").strip()[
+                    :600
+                ],
+                "url": (item.get("url") or "").strip(),
+            }
+            for item in (data.get("results") or [])
+            if isinstance(item, dict) and (item.get("url") or item.get("content"))
+        ]
+        return {
+            "ok": True,
+            "query": query,
+            "results": results[:max_results],
+            "source": "tavily",
+        }
+
+    def _brave(self, query: str, max_results: int) -> dict[str, Any] | None:
+        api_key = _env_key("BRAVE_API_KEY")
+        if not api_key:
+            return None
+        resp = requests.get(
+            "https://api.search.brave.com/res/v1/web/search",
+            params={"q": query, "count": max_results},
+            headers={
+                "User-Agent": UA,
+                "Accept": "application/json",
+                "X-Subscription-Token": api_key,
+            },
+            timeout=30,
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        web = (data.get("web") or {}).get("results") or []
+        results = [
+            {
+                "title": (item.get("title") or "").strip() or query,
+                "snippet": (item.get("description") or "").strip()[:600],
+                "url": (item.get("url") or "").strip(),
+            }
+            for item in web
+            if isinstance(item, dict) and item.get("url")
+        ]
+        return {
+            "ok": True,
+            "query": query,
+            "results": results[:max_results],
+            "source": "brave",
+        }
+
     @staticmethod
     def _query_variants(query: str) -> list[str]:
         """Prefer shorter queries; Instant Answer / OpenSearch fail on long strings."""
@@ -91,13 +206,11 @@ class WebSearchTool(BaseTool):
         q = re.sub(r"\s+", " ", query).strip()
         if q:
             variants.append(q)
-        # First 4–6 content words often work better on Wikipedia
         words = [w for w in re.split(r"\W+", q) if w]
         if len(words) > 4:
             variants.append(" ".join(words[:4]))
         if len(words) > 2:
             variants.append(" ".join(words[:2]))
-        # Deduplicate while preserving order
         seen: set[str] = set()
         out: list[str] = []
         for item in variants:
@@ -187,7 +300,6 @@ class WebSearchTool(BaseTool):
             page = by_title.get(title) or {}
             snippet = (page.get("extract") or "").strip()
             if not snippet:
-                # Strip HTML leftovers from search snippet
                 snippet = re.sub(r"<[^>]+>", "", hit.get("snippet") or "").strip()
             url = page.get("fullurl") or (
                 "https://en.wikipedia.org/wiki/" + title.replace(" ", "_")

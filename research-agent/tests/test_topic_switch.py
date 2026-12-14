@@ -90,6 +90,27 @@ class TopicSwitchTests(unittest.TestCase):
         self.assertGreaterEqual(len(payload.get("results") or []), 1)
         self.assertIn("url", payload["results"][0])
 
+    def test_optional_search_backends_skip_without_keys(self) -> None:
+        import os
+
+        tool = WebSearchTool()
+        old_tavily = os.environ.get("TAVILY_API_KEY")
+        old_brave = os.environ.get("BRAVE_API_KEY")
+        try:
+            os.environ.pop("TAVILY_API_KEY", None)
+            os.environ.pop("BRAVE_API_KEY", None)
+            self.assertIsNone(tool._tavily("test", 3))
+            self.assertIsNone(tool._brave("test", 3))
+        finally:
+            if old_tavily is None:
+                os.environ.pop("TAVILY_API_KEY", None)
+            else:
+                os.environ["TAVILY_API_KEY"] = old_tavily
+            if old_brave is None:
+                os.environ.pop("BRAVE_API_KEY", None)
+            else:
+                os.environ["BRAVE_API_KEY"] = old_brave
+
 
 if __name__ == "__main__":
     unittest.main()
