@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from core.llm_client import PROVIDERS, minimax_base_url
 from core.topic_loader import load_topic
 from tools.registry import get_tools_for_topic, list_registered_tools
 
@@ -42,6 +43,31 @@ class TopicSwitchTests(unittest.TestCase):
     def test_missing_topic_raises(self) -> None:
         with self.assertRaises(FileNotFoundError):
             load_topic("does_not_exist_topic")
+
+    def test_minimax_provider_registered(self) -> None:
+        self.assertIn("minimax", PROVIDERS)
+        self.assertEqual(PROVIDERS["minimax"]["api_key_env"], "MINIMAX_API_KEY")
+
+    def test_minimax_region_cn(self) -> None:
+        import os
+
+        old_region = os.environ.get("MINIMAX_REGION")
+        old_base = os.environ.get("MINIMAX_BASE_URL")
+        try:
+            os.environ.pop("MINIMAX_BASE_URL", None)
+            os.environ["MINIMAX_REGION"] = "cn"
+            self.assertEqual(minimax_base_url(), "https://api.minimaxi.com/v1")
+            os.environ["MINIMAX_REGION"] = "global"
+            self.assertEqual(minimax_base_url(), "https://api.minimax.io/v1")
+        finally:
+            if old_region is None:
+                os.environ.pop("MINIMAX_REGION", None)
+            else:
+                os.environ["MINIMAX_REGION"] = old_region
+            if old_base is None:
+                os.environ.pop("MINIMAX_BASE_URL", None)
+            else:
+                os.environ["MINIMAX_BASE_URL"] = old_base
 
 
 if __name__ == "__main__":

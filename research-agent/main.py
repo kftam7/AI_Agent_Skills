@@ -35,7 +35,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--provider",
         default="grok",
-        choices=["grok", "deepseek"],
+        choices=["grok", "deepseek", "minimax"],
         help="LLM provider (default: grok)",
     )
     return parser

@@ -1,7 +1,7 @@
 # Modular Research Agent
 
 Fixed core (orchestrator, tools, formatter, tracing) + **swappable topic YAML layers**.  
-Supports **Grok (xAI)** and **DeepSeek** via an OpenAI-compatible client.
+Supports **Grok (xAI)**, **DeepSeek**, and **MiniMax** via an OpenAI-compatible client.
 
 Implements the *Modular Research Agent* technical specification in this repo.
 
@@ -13,10 +13,12 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
-# set GROK_API_KEY and/or DEEPSEEK_API_KEY
+# set GROK_API_KEY, DEEPSEEK_API_KEY, and/or MINIMAX_API_KEY
 ```
 
-(`GROK_API_KEY` may fall back to `XAI_API_KEY` if already present in your environment.)
+Notes:
+- `GROK_API_KEY` may fall back to `XAI_API_KEY`.
+- For MiniMax China keys use `MINIMAX_REGION=cn` (host `api.minimaxi.com`).
 
 ## Usage
 
@@ -24,14 +26,14 @@ cp .env.example .env
 python main.py \
   --topic uranium_ai_power \
   --query "What is the current uranium supply outlook for AI data centers?" \
-  --provider deepseek
+  --provider minimax
 ```
 
 Switch topics without touching core code:
 
 ```bash
 python main.py --topic cooling --query "Who leads liquid cooling for AI racks?" --provider deepseek
-python main.py --topic grid_equipment --query "What are transformer lead times?" --provider grok
+python main.py --topic grid_equipment --query "What are transformer lead times?" --provider minimax
 ```
 
 ## Architecture
@@ -40,7 +42,7 @@ python main.py --topic grid_equipment --query "What are transformer lead times?"
 main.py
   → ResearchAgent (core/orchestrator.py)
        → load_topic (YAML)
-       → LLMClient (grok | deepseek)
+       → LLMClient (grok | deepseek | minimax)
        → get_tools_for_topic → ToolRunner loop (max 5)
        → output_formatter → outputs/*.md
        → tracer → outputs/trace_*.jsonl
